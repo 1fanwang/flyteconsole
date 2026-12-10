@@ -58,11 +58,26 @@ const objectValueTypes = [
 const getDisplayValue = (value: unknown) =>
   typeof value === 'object' ? JSON.stringify(value) : value;
 
-const arrayToMappedType = (array: MapInputItem[]): string => {
+const toSubmittedValue = (value: unknown, subtype?: InputTypeDefinition): unknown => {
+  if (!subtype || !objectValueTypes.includes(subtype.type) || typeof value !== 'string') {
+    return value;
+  }
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed !== null && typeof parsed === 'object') {
+      return parsed;
+    }
+  } catch {
+    // Keep the raw text while editing invalid JSON so validation surfaces the error.
+  }
+  return value;
+};
+
+const arrayToMappedType = (array: MapInputItem[], subtype?: InputTypeDefinition): string => {
   const newPairs = array.map((item) => {
     return {
       key: item.key,
-      value: item.value,
+      value: toSubmittedValue(item.value, subtype) as any,
     };
   });
 
@@ -162,7 +177,7 @@ export const MapInput = (props: InputProps) => {
 
   useEffect(() => {
     try {
-      const newValue = arrayToMappedType(data);
+      const newValue = arrayToMappedType(data, typeDefinition.subtype);
       onChange(newValue);
     } catch (error) {
       // noop
@@ -211,7 +226,7 @@ export const MapInput = (props: InputProps) => {
                 try {
                   helper.validate({
                     typeDefinition,
-                    value: arrayToMappedType([value]),
+                    value: arrayToMappedType([value], typeDefinition.subtype),
                     required: true,
                   } as any);
                 } catch (e) {

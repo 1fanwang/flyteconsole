@@ -1,6 +1,6 @@
 import Core from '@clients/common/flyteidl/core';
 import { stringifyValue } from '../../../../common/utils';
-import { InputTypeDefinition, InputValue } from '../types';
+import { InputType, InputTypeDefinition, InputValue } from '../types';
 import { getHelperForInput } from './getHelperForInput';
 import { ConverterInput, InputHelper, InputValidatorParams } from './types';
 import t from '../../../common/strings';
@@ -37,6 +37,10 @@ function fromLiteral(literal: Core.ILiteral, { subtype }: InputTypeDefinition): 
   Object.entries(literal.map.literals).forEach(([key, childLiteral]) => {
     const helper = getHelperForInput(subtype.type);
     const literalValue = helper.fromLiteral(childLiteral, subtype);
+    if (subtype.type === InputType.String) {
+      result[key] = literalValue;
+      return;
+    }
     try {
       result[key] = parseJSON(literalValue as any);
     } catch {

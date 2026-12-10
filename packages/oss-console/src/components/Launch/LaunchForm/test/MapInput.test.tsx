@@ -1,7 +1,7 @@
 import * as React from 'react';
 import Long from 'long';
 import { ThemeProvider } from '@mui/material/styles';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import Core from '@clients/common/flyteidl/core';
 import { muiTheme } from '@clients/theme/Theme/muiTheme';
 import { MapInput } from '../MapInput';
@@ -159,6 +159,12 @@ describe('MapInput', () => {
         '{"inner":"v"}',
       ],
       ['string "null"', stringType, stringLiteral('null'), 'null'],
+      [
+        'JSON-shaped string with whitespace',
+        stringType,
+        stringLiteral('{"a": 1}'),
+        '{"a": 1}',
+      ],
     ])(
       'shows an unedited %s value as text and submits it as it was launched',
       (_name, valueType, childLiteral, text) => {
@@ -168,5 +174,64 @@ describe('MapInput', () => {
         expectSubmittedAsLaunched(relaunch);
       },
     );
+
+    it('submits an edited blob map entry as a valid blob literal', () => {
+      const valueType = { blob: { format: 'csv', dimensionality: 0 } };
+      const typeDefinition = getInputDefintionForLiteralType({ mapValueType: valueType } as any);
+      const initialLiteral = {
+        map: {
+          literals: {
+            foo: {
+              scalar: {
+                blob: {
+                  uri: 's3://bucket/key',
+                  metadata: { type: { format: 'csv', dimensionality: 0 } },
+                },
+              },
+            },
+          },
+        },
+      };
+      const onChange = jest.fn();
+      const { container } = render(
+        <ThemeProvider theme={muiTheme}>
+          <MapInput
+            {...makeMapProps('')}
+            typeDefinition={typeDefinition}
+            value={literalToInputValue(typeDefinition, initialLiteral)}
+            onChange={onChange}
+          />
+        </ThemeProvider>,
+      );
+
+      const valueField = container.querySelector(
+        '.valueControl textarea, .valueControl input',
+      ) as HTMLInputElement;
+      const editedText = valueField.value.replace('s3://bucket/key', 's3://bucket/updated');
+      fireEvent.change(valueField, { target: { value: editedText } });
+
+      expect(valueField.value).toBe(editedText);
+      const helperText = container.querySelector('.MuiFormHelperText-root');
+      expect(helperText?.textContent ?? '').toBe('');
+
+      const submitted = onChange.mock.calls[onChange.mock.calls.length - 1][0];
+      expect(() =>
+        validateInput({ name: 'mapInput', required: true, typeDefinition, value: submitted }),
+      ).not.toThrow();
+      expect(inputToLiteral({ typeDefinition, value: submitted })).toEqual({
+        map: {
+          literals: {
+            foo: {
+              scalar: {
+                blob: {
+                  uri: 's3://bucket/updated',
+                  metadata: { type: { format: 'csv', dimensionality: 0 } },
+                },
+              },
+            },
+          },
+        },
+      });
+    });
   });
 });
