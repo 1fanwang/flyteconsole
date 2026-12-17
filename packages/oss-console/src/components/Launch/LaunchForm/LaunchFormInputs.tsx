@@ -32,7 +32,7 @@ const RenderFormInputs: React.FC<{
      * * value is required and the input is invalid
      * * value is supplied and the input is invalid
      */
-    const hasError = inputs.some((i) => (i.required || i.value) && !!i.error);
+    const hasError = inputs.some((i) => (i.required || i.value || i.initialValue) && !!i.error);
     setIsError(hasError);
   }, [inputs]);
 

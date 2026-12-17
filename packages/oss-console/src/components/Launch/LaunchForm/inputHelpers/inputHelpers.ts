@@ -1,5 +1,6 @@
 import Core from '@clients/common/flyteidl/core';
 import ValueError from '@clients/common/Errors/ValueError';
+import { hasBinaryMsgPackLiteral } from '../../../../common/decodeMsgPackLiterals';
 import { createDebugLogger } from '../../../../common/log';
 import { InputProps, InputTypeDefinition, InputValue } from '../types';
 import { literalNone } from './constants';
@@ -61,6 +62,12 @@ export function literalToInputValue(
 export function validateInput(params: ValidationParams) {
   const { initialValue, name, required, typeDefinition, value } = params;
   const { validate } = getHelperForInput(typeDefinition.type);
+  if (hasBinaryMsgPackLiteral(initialValue)) {
+    throw new ValueError(
+      name,
+      'This input contains an integer the console cannot represent exactly. Relaunch with flytectl to keep the original value.',
+    );
+  }
   if (value == null) {
     if (required && initialValue == null) {
       throw new ValueError(name, 'Value is required');

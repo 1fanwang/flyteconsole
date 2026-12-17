@@ -5,6 +5,22 @@ import isNil from 'lodash/isNil';
 import { unpack } from 'msgpackr';
 import $protobuf from 'protobufjs';
 
+const msgpackTag: string = 'msgpack';
+
+class InexactStructInteger extends Error {}
+
+export function hasBinaryMsgPackLiteral(literal?: core.ILiteral | null): boolean {
+  if (!literal) {
+    return false;
+  }
+  return (
+    literal.scalar?.binary?.tag === msgpackTag ||
+    hasBinaryMsgPackLiteral(literal.scalar?.union?.value) ||
+    (literal.collection?.literals ?? []).some(hasBinaryMsgPackLiteral) ||
+    Object.values(literal.map?.literals ?? {}).some(hasBinaryMsgPackLiteral)
+  );
+}
+
 // Convert a JavaScript object to Protobuf Struct
 function convertToStruct(obj: any) {
   const struct = new google.protobuf.Struct({
@@ -29,9 +45,14 @@ function convertToValue(value: any) {
     protoValue.structValue = convertToStruct(value);
   } else if (typeof value === 'string') {
     protoValue.stringValue = value;
-  } else if (typeof value === 'number' || typeof value === 'bigint') {
-    // msgpackr decodes 64-bit integers as BigInt, and a Struct number is a double.
-    protoValue.numberValue = Number(value);
+  } else if (typeof value === 'number') {
+    protoValue.numberValue = value;
+  } else if (typeof value === 'bigint') {
+    const numberValue = Number(value);
+    if (BigInt(numberValue) !== value) {
+      throw new InexactStructInteger();
+    }
+    protoValue.numberValue = numberValue;
   } else if (typeof value === 'boolean') {
     protoValue.boolValue = value;
   } else if (value === null) {
@@ -46,20 +67,24 @@ const originalLiteralDecode = core.Literal.decode;
 core.Literal.decode = (reader: $protobuf.Reader | Uint8Array, length?: number) => {
   const result = originalLiteralDecode(reader, length);
 
-  if (result?.scalar?.binary?.tag === 'msgpack') {
+  if (result?.scalar?.binary?.tag === msgpackTag) {
     // We know that a binary literal with tag 'msgpack' is a STRUCT
     const value = result?.scalar?.binary?.value;
     const msgpackResult = isNil(value) ? value : unpack(value);
     // Convert the msgpack result to a protobuf struct
-    const protobufStruct = convertToStruct(msgpackResult);
-
-    return {
-      metadata: result.metadata,
-      hash: result.hash,
-      scalar: {
-        generic: protobufStruct,
-      },
-    } as core.Literal;
+    try {
+      return {
+        metadata: result.metadata,
+        hash: result.hash,
+        scalar: {
+          generic: convertToStruct(msgpackResult),
+        },
+      } as core.Literal;
+    } catch (error) {
+      if (!(error instanceof InexactStructInteger)) {
+        throw error;
+      }
+    }
   }
   return result;
 };
